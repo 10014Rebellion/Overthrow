@@ -1,0 +1,103 @@
+// Overthrow desktop app - FRC Team 10014 "Rebellion"
+// Standalone Swing app + WPILib NetworkTables 4 client. No GradleRIO needed.
+//
+//   gradlew run                      start the app (natives set up automatically)
+//   gradlew run --args="--mode=real" start connected to the robot (also: sim, demo)
+//   gradlew installDist              self-contained copy in build/install/overthrow (bin/overthrow.bat)
+
+plugins {
+    id "java"
+    id "application"
+}
+
+// Compile and run with JDK 17 (the one WPILib installs - see gradle.properties), even if the
+// `java` on PATH is something older.
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(17) }
+}
+
+// Keep in step with the robot project's GradleRIO version.
+def wpilibVersion = "2026.2.1"
+
+// Native classifier for the machine running the app.
+def os = System.getProperty("os.name").toLowerCase()
+def arch = System.getProperty("os.arch").toLowerCase()
+def nativeClassifier =
+        os.contains("win") ? "windowsx86-64"
+        : os.contains("mac") ? "osxuniversal"
+        : (arch.contains("aarch64") || arch.contains("arm64")) ? "linuxarm64" : "linuxx86-64"
+
+repositories {
+    // Offline copy installed by the WPILib installer (Windows default path), then the online mirror.
+    def localWpilibMaven = file("C:/Users/Public/wpilib/2026/maven")
+    if (localWpilibMaven.exists()) {
+        maven { url = uri(localWpilibMaven) }
+    }
+    maven { url = uri("https://frcmaven.wpi.edu/artifactory/release/") }
+    mavenCentral()
+}
+
+configurations {
+    wpiNatives
+}
+
+dependencies {
+    implementation "edu.wpi.first.ntcore:ntcore-java:${wpilibVersion}"
+    implementation "edu.wpi.first.wpiutil:wpiutil-java:${wpilibVersion}"
+    implementation "edu.wpi.first.wpinet:wpinet-java:${wpilibVersion}"
+
+    // Native libraries (ntcore.dll, ntcorejni.dll, ...) ship as zips next to the C++ artifacts.
+    wpiNatives "edu.wpi.first.ntcore:ntcore-cpp:${wpilibVersion}:${nativeClassifier}@zip"
+    wpiNatives "edu.wpi.first.wpinet:wpinet-cpp:${wpilibVersion}:${nativeClassifier}@zip"
+    wpiNatives "edu.wpi.first.wpiutil:wpiutil-cpp:${wpilibVersion}:${nativeClassifier}@zip"
+}
+
+sourceSets {
+    main {
+        java { srcDirs = ["src"] }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+}
+
+// Unpack the shared libraries into build/natives (flat folder).
+def nativesDir = layout.buildDirectory.dir("natives")
+def extractNatives = tasks.register("extractNatives", Sync) {
+    from { configurations.wpiNatives.collect { zipTree(it) } }
+    include "**/shared/*.dll", "**/shared/*.so*", "**/shared/*.dylib"
+    eachFile { it.path = it.name }
+    includeEmptyDirs = false
+    into nativesDir
+}
+
+application {
+    mainClass = "com.team10014.overthrow.Main"
+    // For installDist / distZip: natives live in lib/natives next to the jars.
+    applicationDefaultJvmArgs = ["-Djava.library.path=__APP_HOME__/lib/natives"]
+}
+
+tasks.named("run", JavaExec) {
+    dependsOn extractNatives
+    jvmArgs = ["-Djava.library.path=${nativesDir.get().asFile.absolutePath}"]
+}
+
+distributions {
+    main {
+        contents {
+            from(extractNatives) { into "lib/natives" }
+        }
+    }
+}
+
+tasks.named("startScripts", CreateStartScripts) {
+    doLast {
+        // Prefer WPILib's JDK 17 when JAVA_HOME isn't set (the `java` on PATH may be too old).
+        windowsScript.text = windowsScript.text
+                .replace("__APP_HOME__", "%APP_HOME%")
+                .replace("@rem Find java.exe",
+                        "if not defined JAVA_HOME if exist \"C:\\Users\\Public\\wpilib\\2026\\jdk\\bin\\java.exe\" set JAVA_HOME=C:\\Users\\Public\\wpilib\\2026\\jdk\r\n\r\n@rem Find java.exe")
+        unixScript.text = unixScript.text.replace("__APP_HOME__", "'\"\$APP_HOME\"'")
+    }
+}

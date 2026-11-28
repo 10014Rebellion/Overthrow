@@ -1,0 +1,38 @@
+// Compile-check ONLY. These classes are deployed from the team's robot repo, not from here.
+// This subproject lets `gradlew build` and VS Code resolve their WPILib / Phoenix 6 /
+// AdvantageKit imports, so the editor shows no false errors. Don't copy this file to the robot repo.
+
+plugins {
+    id "java-library"
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(17) }
+}
+
+def wpilibVersion = "2026.2.1"
+
+repositories {
+    def localWpilibMaven = file("C:/Users/Public/wpilib/2026/maven")
+    if (localWpilibMaven.exists()) {
+        maven { url = uri(localWpilibMaven) }
+    }
+    maven { url = uri("https://frcmaven.wpi.edu/artifactory/release/") }
+    maven { url = uri("https://maven.ctr-electronics.com/release/") }
+    maven { url = uri("https://frcmaven.wpi.edu/artifactory/littletonrobotics-mvn-release/") }
+    mavenCentral()
+}
+
+dependencies {
+    ["wpilibj:wpilibj-java", "hal:hal-java", "ntcore:ntcore-java", "wpiutil:wpiutil-java",
+     "wpimath:wpimath-java", "wpiunits:wpiunits-java", "wpinet:wpinet-java"].each {
+        compileOnly "edu.wpi.first.${it}:${wpilibVersion}"
+    }
+    compileOnly "com.ctre.phoenix6:wpiapi-java:26.3.1"            // match vendordeps/Phoenix6*.json
+    compileOnly "org.littletonrobotics.akit:akit-java:26.0.2"     // match vendordeps/AdvantageKit.json
+    compileOnly "us.hebi.quickbuf:quickbuf-runtime:1.4"           // needed by Logger.recordOutput overloads
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+}

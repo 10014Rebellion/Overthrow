@@ -1,0 +1,4 @@
+rootProject.name = "overthrow"
+
+// Robot-side classes (frc.robot.overthrow), compile-checked here; they deploy from the robot repo.
+include "robot"
